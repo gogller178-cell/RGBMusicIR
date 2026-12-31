@@ -186,11 +186,12 @@ public class MainActivity extends Activity {
                 java.util.function.IntConsumer f) {
 
         TextView t = new TextView(this);
+        t.setTextColor(0xFFDDDDEE);
         t.setText(name + ": " + value);
         l.addView(t);
 
         SeekBar s = new SeekBar(this);
-        s.setMax(max);
+        s.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFF9575FF)); s.setThumbTintList(android.content.res.ColorStateList.valueOf(0xFFB39DFF)); s.setMax(max);
         s.setProgress(value);
         l.addView(s);
 
@@ -207,149 +208,46 @@ public class MainActivity extends Activity {
         );
     }
 
-    @Override
-    public void onCreate(Bundle b) {
-        super.onCreate(b);
 
-        ir = (ConsumerIrManager)
-            getSystemService(CONSUMER_IR_SERVICE);
-
-        profile = getPreferences(0).getInt("profile2",0);
-        frequency = getPreferences(0)
-            .getInt("frequency2",38000);
-        msb = getPreferences(0).getBoolean("msb2",true);
-        repeats = getPreferences(0).getInt("repeats2",2);
-
-        ScrollView sc = new ScrollView(this);
-        LinearLayout l = new LinearLayout(this);
-
-        l.setOrientation(1);
-        l.setPadding(20,20,20,20);
-
-        sc.addView(l);
-        setContentView(sc);
-
-        if(Build.VERSION.SDK_INT >= 30) {
-            sc.setOnApplyWindowInsetsListener((v,insets) -> {
-                android.graphics.Insets a =
-                    insets.getInsets(
-                        WindowInsets.Type.systemBars());
-                v.setPadding(a.left,a.top,a.right,a.bottom);
-                return insets;
-            });
-            sc.requestApplyInsets();
-        }
-
-        TextView title = new TextView(this);
-        title.setText("RGB Music IR 2.0");
-        title.setTextSize(25);
-        l.addView(title);
-
-        status = new TextView(this);
-        status.setText(ir != null && ir.hasIrEmitter()
-            ? "ИК-передатчик найден"
-            : "ИК-передатчик недоступен");
-        l.addView(status);
-
-        info = new TextView(this);
-        l.addView(info);
-        updateInfo();
-
-        button(l,"АВТОПОДБОР — 36 ВАРИАНТОВ",() -> {
-            stop();
-            scanIndex = 0;
-            scanning = true;
-            scanNext();
-        });
-
-        button(l,"ЛЕНТА СРАБОТАЛА — СОХРАНИТЬ",
-            this::saveProfile);
-
-        button(l,"СМЕНИТЬ ПРОФИЛЬ",() -> {
-            stop();
-            profile = (profile + 1) % 3;
-            updateInfo();
-        });
-
-        button(l,"СМЕНИТЬ ПОРЯДОК БИТОВ",() -> {
-            stop();
-            msb = !msb;
-            updateInfo();
-        });
-
-        button(l,"СМЕНИТЬ ЧАСТОТУ",() -> {
-            stop();
-            frequency = frequency == 38000 ? 36000 :
-                        frequency == 36000 ? 40000 : 38000;
-            updateInfo();
-        });
-
-        button(l,"СМЕНИТЬ КОЛИЧЕСТВО ПОВТОРОВ",() -> {
-            stop();
-            repeats = repeats % 3 + 1;
-            updateInfo();
-        });
-
-        int[] bg = {
-            0xFF666666,0xFF666666,0xFF222222,0xFFAA2222,
-            0xFFCC2222,0xFF228833,0xFF2244CC,0xFFEEEEEE,
-            0xFFEE4422,0xFF229966,0xFF333399,0xFF555555,
-            0xFFFF6622,0xFF22AAAA,0xFF663399,0xFF555555,
-            0xFFFF9922,0xFF2266AA,0xFF993399,0xFF555555,
-            0xFFEEDD22,0xFF333388,0xFFCC2266,0xFF555555
-        };for(int row = 0; row < 6; row++) {
-            LinearLayout line = new LinearLayout(this);
-            line.setOrientation(0);
-
-            for(int col = 0; col < 4; col++) {
-                final int key = row * 4 + col;
-
-                Button btn = new Button(this);
-                btn.setText(names[key]);
-                btn.setTextSize(12);
-                btn.setPadding(0,0,0,0);
-                btn.setBackgroundTintList(
-                    android.content.res.ColorStateList
-                        .valueOf(bg[key]));
-
-                btn.setTextColor(
-                    key == 7 || key == 20
-                    ? 0xFF111111 : 0xFFFFFFFF);
-
-                btn.setOnClickListener(v -> {
-                    stop();
-                    send(key);
-                });
-
-                line.addView(btn,
-                    new LinearLayout.LayoutParams(
-                        0,140,1f));
-            }
-
-            l.addView(line);
-        }
-
-        slider(l,"Чувствительность",100,65,
-            v -> sensitivity = v);
-
-        slider(l,"Интервал + 150 мс",850,200,
-            v -> interval = v + 150);
-
-        button(l,"ЗАПУСТИТЬ СВЕТОМУЗЫКУ",() -> {
-            if(checkSelfPermission(
-                android.Manifest.permission.RECORD_AUDIO)
-                != PackageManager.PERMISSION_GRANTED) {
-
-                requestPermissions(new String[]{
-                    android.Manifest.permission.RECORD_AUDIO
-                },1);
-
-            } else start();
-        });
-
-        button(l,"ОСТАНОВИТЬ",this::stop);
+    final int BG=0xFF101119, PANEL=0xFF1C1E29, ACCENT=0xFF7354DC, TEXT=0xFFF5F5FA, MUTED=0xFFAAAABB;
+    volatile float audioLevel=0;
+    boolean powerOn=true;
+    int selectedColor=0xFF8B5CF6;
+    View preview,wave;
+    TextView powerLabel;
+    LinearLayout settingsPanel;
+    int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+0.5f);}
+    android.graphics.drawable.GradientDrawable shape(int color,int radius){android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
+    LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(1);return l;}
+    LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
+    TextView label(String text,int size,int color){TextView t=new TextView(this);t.setText(text);t.setTextSize(size);t.setTextColor(color);t.setPadding(0,dp(6),0,dp(6));return t;}
+    void heading(LinearLayout l,String text){TextView t=label(text,17,TEXT);t.setTypeface(null,1);t.setPadding(0,dp(16),0,dp(8));l.addView(t);}
+    LinearLayout panel(LinearLayout parent){LinearLayout l=column();l.setBackground(shape(PANEL,20));l.setPadding(dp(16),dp(12),dp(16),dp(12));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(8),0,dp(8));parent.addView(l,lp);return l;}
+    TextView tile(LinearLayout parent,String text,int bg,int fg,int height,boolean weighted,Runnable action){TextView t=label(text,15,fg);t.setGravity(Gravity.CENTER);t.setTypeface(null,1);t.setBackground(shape(bg,14));t.setClickable(true);t.setFocusable(true);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(weighted?0:-1,dp(height),weighted?1f:0f);lp.setMargins(dp(3),dp(4),dp(3),dp(4));parent.addView(t,lp);t.setOnClickListener(v->action.run());return t;}
+    void remote(int key){stop();send(key);}
+    void refreshPreview(){preview.invalidate();powerLabel.setText(powerOn?"Освещение включено":"Освещение выключено");}
+    @Override public void onCreate(Bundle b){
+        super.onCreate(b);getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);getWindow().getDecorView().setSystemUiVisibility(0);
+        ir=(ConsumerIrManager)getSystemService(CONSUMER_IR_SERVICE);
+        profile=getPreferences(0).getInt("profile2",0);frequency=getPreferences(0).getInt("frequency2",38000);msb=getPreferences(0).getBoolean("msb2",true);repeats=getPreferences(0).getInt("repeats2",2);
+        ScrollView sc=new ScrollView(this);sc.setBackgroundColor(BG);sc.setFillViewport(true);sc.setVerticalScrollBarEnabled(false);LinearLayout root=column();root.setPadding(dp(16),dp(12),dp(16),dp(24));sc.addView(root);setContentView(sc);
+        if(Build.VERSION.SDK_INT>=30){sc.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets a=insets.getInsets(WindowInsets.Type.systemBars());v.setPadding(a.left,a.top,a.right,a.bottom);return insets;});sc.requestApplyInsets();}
+        TextView title=label("RGB Music",30,TEXT);title.setTypeface(null,1);root.addView(title);root.addView(label("SMART LED CONTROLLER / 3.0",12,MUTED));
+        LinearLayout light=panel(root);
+        preview=new View(this){android.graphics.Paint paint=new android.graphics.Paint(3);protected void onDraw(android.graphics.Canvas c){float w=getWidth(),y=getHeight()/2f;paint.setColor(0xFF30323D);c.drawRoundRect(dp(4),y-dp(13),w-dp(4),y+dp(13),dp(13),dp(13),paint);float step=(w-dp(20))/18f;for(int i=0;i<18;i++){float x=dp(10)+step*i;paint.setColor(powerOn?selectedColor:0xFF454550);c.drawRoundRect(x,y-dp(7),x+step*.7f,y+dp(7),dp(3),dp(3),paint);}}};
+        light.addView(preview,new LinearLayout.LayoutParams(-1,dp(65)));powerLabel=label("Освещение включено",13,MUTED);powerLabel.setGravity(Gravity.CENTER);light.addView(powerLabel);
+        LinearLayout powerRow=row();light.addView(powerRow);tile(powerRow,"ВКЛ",ACCENT,TEXT,48,true,()->{remote(3);powerOn=true;refreshPreview();});tile(powerRow,"ВЫКЛ",0xFF343644,TEXT,48,true,()->{remote(2);powerOn=false;refreshPreview();});
+        heading(light,"Яркость");LinearLayout bright=row();light.addView(bright);tile(bright,"−",0xFF343644,TEXT,56,true,()->remote(1));TextView sun=label("☀",28,TEXT);sun.setGravity(Gravity.CENTER);bright.addView(sun,new LinearLayout.LayoutParams(dp(65),-2));tile(bright,"+",ACCENT,TEXT,56,true,()->remote(0));
+        heading(root,"Цвет освещения");int[] palette={0xFFFF3030,0xFF21DC65,0xFF3478FF,0xFFFFFFFF,0xFFFF6530,0xFF12C99B,0xFF7045FF,0xFFFF9C20,0xFF19C8E9,0xFFA647FF,0xFFFFBB20,0xFF268CDE,0xFFDB36D8,0xFFFFDE35,0xFF333399,0xFFFFB5D5};int[] keys={4,5,6,7,8,9,10,12,13,14,16,17,18,20,21,22};
+        for(int r=0;r<4;r++){LinearLayout line=row();root.addView(line);for(int j=0;j<4;j++){final int i=r*4+j;tile(line,"",palette[i],TEXT,54,true,()->{remote(keys[i]);selectedColor=palette[i];refreshPreview();});}}
+        heading(root,"Световые эффекты");LinearLayout effects=row();root.addView(effects);String[] effectNames={"Flash","Strobe","Fade","Smooth"};int[] effectKeys={11,15,19,23};for(int i=0;i<4;i++){final int key=effectKeys[i];tile(effects,effectNames[i],0xFF292B39,TEXT,48,true,()->remote(key));}
+        LinearLayout music=panel(root);heading(music,"♫ Светомузыка");wave=new View(this){android.graphics.Paint paint=new android.graphics.Paint(3);protected void onDraw(android.graphics.Canvas c){float w=getWidth(),h=getHeight(),step=w/36f;double time=SystemClock.elapsedRealtime()/110.0;for(int i=0;i<36;i++){float amplitude=running?Math.min(1f,audioLevel):0f;float bar=dp(5)+(h-dp(8))*amplitude*(float)(.25+.75*Math.abs(Math.sin(i*.73+time)));paint.setColor(running?ACCENT:0xFF454258);c.drawRoundRect(i*step+1,(h-bar)/2,i*step+step*.62f,(h+bar)/2,dp(3),dp(3),paint);}if(running)postInvalidateDelayed(40);}};
+        music.addView(wave,new LinearLayout.LayoutParams(-1,dp(85)));slider(music,"Чувствительность",100,65,v->sensitivity=v);slider(music,"Интервал + 150 мс",850,200,v->interval=v+150);
+        tile(music,"▶ Запустить светомузыку",ACCENT,TEXT,54,false,()->{if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},1);else start();wave.invalidate();});tile(music,"■ Остановить",0xFF343644,TEXT,46,false,()->{stop();wave.invalidate();});
+        status=label(ir!=null&&ir.hasIrEmitter()?"ИК-передатчик готов":"ИК-передатчик недоступен",13,MUTED);music.addView(status);
+        tile(root,"⚙ Настройки ИК-профиля",PANEL,MUTED,48,false,()->settingsPanel.setVisibility(settingsPanel.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));settingsPanel=panel(root);settingsPanel.setVisibility(View.GONE);info=label("",13,MUTED);settingsPanel.addView(info);updateInfo();
+        tile(settingsPanel,"Автоподбор — 36 вариантов",ACCENT,TEXT,48,false,()->{stop();scanIndex=0;scanning=true;scanNext();});tile(settingsPanel,"Сохранить рабочий профиль",0xFF343644,TEXT,48,false,this::saveProfile);tile(settingsPanel,"Сменить профиль",0xFF343644,TEXT,44,false,()->{stop();profile=(profile+1)%3;updateInfo();});tile(settingsPanel,"Сменить порядок битов",0xFF343644,TEXT,44,false,()->{stop();msb=!msb;updateInfo();});tile(settingsPanel,"Сменить частоту",0xFF343644,TEXT,44,false,()->{stop();frequency=frequency==38000?36000:frequency==36000?40000:38000;updateInfo();});tile(settingsPanel,"Сменить количество повторов",0xFF343644,TEXT,44,false,()->{stop();repeats=repeats%3+1;updateInfo();});TextView footer=label("RGB MUSIC IR • VERSION 3.0",11,MUTED);footer.setGravity(Gravity.CENTER);root.addView(footer);
     }
-
     @Override
     public void onRequestPermissionsResult(
         int r,String[] p,int[] g) {
@@ -372,7 +270,7 @@ public class MainActivity extends Activity {
         }
 
         running = true;
-        status.setText("Светомузыка работает");
+        status.setText("Светомузыка работает"); if(wave!=null)wave.invalidate();
 
         worker = new Thread(() -> {
             AudioRecord a = null;
@@ -406,6 +304,7 @@ public class MainActivity extends Activity {
                     }
 
                     double rms = Math.sqrt(sum/count);
+ audioLevel=(float)Math.min(1.0,rms/Math.max(100.0,avg*2)); if(wave!=null)wave.postInvalidate();
 
                     double threshold = Math.max(
                         35,avg*(2.5-sensitivity*0.018));
