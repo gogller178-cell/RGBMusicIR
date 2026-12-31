@@ -238,7 +238,7 @@ public class MainActivity extends Activity {
         send(key);
         fxHandler.postDelayed(this::fxTick,Math.max(500,fxSpeed));
     }
-    void startFx(int mode){stop();fxMode=mode;fxIndex=0;send(3);status.setText("Эффект: "+fxNames[mode]);fxHandler.postDelayed(this::fxTick,250);}
+    void startFx(int mode){stop();if(!beginBackground(false))return;fxMode=mode;fxIndex=0;send(3);status.setText("Эффект: "+fxNames[mode]);fxHandler.postDelayed(this::fxTick,250);}
     void addFx(LinearLayout root){
         LinearLayout p=panel(root);heading(p,"Программные эффекты");
         for(int i=0;i<fxNames.length;i+=2){LinearLayout r=row();p.addView(r);for(int j=i;j<i+2;j++){final int mode=j;tile(r,fxNames[j],0xFF343644,TEXT,56,true,()->startFx(mode));}}
@@ -273,7 +273,7 @@ public class MainActivity extends Activity {
         profile=getPreferences(0).getInt("profile2",0);frequency=getPreferences(0).getInt("frequency2",38000);msb=getPreferences(0).getBoolean("msb2",true);repeats=getPreferences(0).getInt("repeats2",2);
         ScrollView sc=new ScrollView(this);sc.setBackgroundColor(BG);sc.setFillViewport(true);sc.setVerticalScrollBarEnabled(false);LinearLayout root=column();root.setPadding(dp(16),dp(12),dp(16),dp(24));sc.addView(root);setContentView(sc);
         if(Build.VERSION.SDK_INT>=30){sc.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets a=insets.getInsets(WindowInsets.Type.systemBars());v.setPadding(a.left,a.top,a.right,a.bottom);return insets;});sc.requestApplyInsets();}
-        TextView title=label("RGB Music",30,TEXT);title.setTypeface(null,1);root.addView(title);root.addView(label("SMART LED CONTROLLER / 3.1",12,MUTED));
+        TextView title=label("RGB Music",30,TEXT);title.setTypeface(null,1);root.addView(title);root.addView(label("SMART LED CONTROLLER / 3.2",12,MUTED));
         LinearLayout light=panel(root);
         preview=new View(this){android.graphics.Paint paint=new android.graphics.Paint(3);protected void onDraw(android.graphics.Canvas c){float w=getWidth(),y=getHeight()/2f;paint.setColor(0xFF30323D);c.drawRoundRect(dp(4),y-dp(13),w-dp(4),y+dp(13),dp(13),dp(13),paint);float step=(w-dp(20))/18f;for(int i=0;i<18;i++){float x=dp(10)+step*i;paint.setColor(powerOn?selectedColor:0xFF454550);c.drawRoundRect(x,y-dp(7),x+step*.7f,y+dp(7),dp(3),dp(3),paint);}}};
         light.addView(preview,new LinearLayout.LayoutParams(-1,dp(65)));powerLabel=label("Освещение включено",13,MUTED);powerLabel.setGravity(Gravity.CENTER);light.addView(powerLabel);
@@ -286,7 +286,16 @@ public class MainActivity extends Activity {
         music.addView(wave,new LinearLayout.LayoutParams(-1,dp(85)));tile(music,"Режим музыки: басы / случайный / тёплый",0xFF343644,TEXT,48,false,()->{musicMode=(musicMode+1)%3;status.setText(new String[]{"Басы — радуга","Басы — случайные цвета","Басы — тёплые цвета"}[musicMode]);});slider(music,"Чувствительность",100,65,v->sensitivity=v);slider(music,"Интервал + 150 мс",850,200,v->interval=v+150);
         tile(music,"▶ Запустить светомузыку",ACCENT,TEXT,54,false,()->{if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},1);else start();wave.invalidate();});tile(music,"■ Остановить",0xFF343644,TEXT,46,false,()->{stop();wave.invalidate();});
         status=label(ir!=null&&ir.hasIrEmitter()?"ИК-передатчик готов":"ИК-передатчик недоступен",13,MUTED);music.addView(status);
-        tile(root,"⚙ Настройки ИК-профиля",PANEL,MUTED,48,false,()->settingsPanel.setVisibility(settingsPanel.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));settingsPanel=panel(root);settingsPanel.setVisibility(View.GONE);info=label("",13,MUTED);settingsPanel.addView(info);updateInfo();tile(settingsPanel,"Диагностика яркости",ACCENT,TEXT,48,false,this::brightSetup);tile(settingsPanel,"Автоподбор — 36 вариантов",ACCENT,TEXT,48,false,()->{stop();scanIndex=0;scanning=true;scanNext();});tile(settingsPanel,"Сохранить рабочий профиль",0xFF343644,TEXT,48,false,this::saveProfile);tile(settingsPanel,"Сменить профиль",0xFF343644,TEXT,44,false,()->{stop();profile=(profile+1)%3;updateInfo();});tile(settingsPanel,"Сменить порядок битов",0xFF343644,TEXT,44,false,()->{stop();msb=!msb;updateInfo();});tile(settingsPanel,"Сменить частоту",0xFF343644,TEXT,44,false,()->{stop();frequency=frequency==38000?36000:frequency==36000?40000:38000;updateInfo();});tile(settingsPanel,"Сменить количество повторов",0xFF343644,TEXT,44,false,()->{stop();repeats=repeats%3+1;updateInfo();});TextView footer=label("RGB MUSIC IR • VERSION 3.1",11,MUTED);footer.setGravity(Gravity.CENTER);root.addView(footer);
+        Switch keepScreen=new Switch(this);
+        keepScreen.setText("Не выключать экран");keepScreen.setTextColor(TEXT);
+        keepScreen.setChecked(getPreferences(0).getBoolean("keepScreen32",false));
+        if(keepScreen.isChecked())getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        keepScreen.setOnCheckedChangeListener((v,on)->{
+            getPreferences(0).edit().putBoolean("keepScreen32",on).apply();
+            if(on)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        });root.addView(keepScreen);
+        tile(root,"⚙  Настройки ИК-профиля",PANEL,MUTED,48,false,()->settingsPanel.setVisibility(settingsPanel.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));settingsPanel=panel(root);settingsPanel.setVisibility(View.GONE);info=label("",13,MUTED);settingsPanel.addView(info);updateInfo();tile(settingsPanel,"Диагностика яркости",ACCENT,TEXT,48,false,this::brightSetup);tile(settingsPanel,"Автоподбор — 36 вариантов",ACCENT,TEXT,48,false,()->{stop();scanIndex=0;scanning=true;scanNext();});tile(settingsPanel,"Сохранить рабочий профиль",0xFF343644,TEXT,48,false,this::saveProfile);tile(settingsPanel,"Сменить профиль",0xFF343644,TEXT,44,false,()->{stop();profile=(profile+1)%3;updateInfo();});tile(settingsPanel,"Сменить порядок битов",0xFF343644,TEXT,44,false,()->{stop();msb=!msb;updateInfo();});tile(settingsPanel,"Сменить частоту",0xFF343644,TEXT,44,false,()->{stop();frequency=frequency==38000?36000:frequency==36000?40000:38000;updateInfo();});tile(settingsPanel,"Сменить количество повторов",0xFF343644,TEXT,44,false,()->{stop();repeats=repeats%3+1;updateInfo();});TextView footer=label("RGB MUSIC IR • VERSION 3.2",11,MUTED);footer.setGravity(Gravity.CENTER);root.addView(footer);
     }
     @Override
     public void onRequestPermissionsResult(
@@ -309,6 +318,7 @@ public class MainActivity extends Activity {
             return;
         }
 
+        if(!beginBackground(true))return;
         running = true;
         status.setText("Светомузыка работает"); if(wave!=null)wave.invalidate();
 
@@ -373,21 +383,42 @@ public class MainActivity extends Activity {
                     catch(Exception ignored){}
                     a.release();
                 }
-                running = false;
+                running=false;
+                runOnUiThread(()->{if(!running && fxMode<0)endBackground();});
             }
         });
-
         worker.start();
     }
 
-    void stop(){fxMode=-1;fxHandler.removeCallbacksAndMessages(null);
+    void stop(){endBackground();fxMode=-1;fxHandler.removeCallbacksAndMessages(null);
         running = false;
         stopScan();
         if(status != null)
             status.setText("Остановлено");
     }@Override
-    protected void onPause() {
-        super.onPause();
-        stop();
+    protected void onPause(){
+        super.onPause(); stopScan();
+        if(fxMode<0)fxHandler.removeCallbacksAndMessages(null);
+    }
+    @Override protected void onDestroy(){stop();super.onDestroy();}
+    // RGB32_MARKER
+    boolean beginBackground(boolean microphone){
+        try {
+            PlaybackService.owner=this;
+            Intent i=new Intent(this,PlaybackService.class);
+            i.putExtra("microphone",microphone);
+            startService(i);
+            return true;
+        } catch(RuntimeException e){
+            PlaybackService.owner=null;
+            status.setText("Ошибка фоновой службы: "+e.getMessage());
+            return false;
+        }
+    }
+    void endBackground(){
+        if(PlaybackService.owner==this){
+            PlaybackService.owner=null;
+            stopService(new Intent(this,PlaybackService.class));
+        }
     }
 }
